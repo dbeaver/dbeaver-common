@@ -23,8 +23,10 @@ import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.utils.GsonUtils;
+import org.jkiss.utils.HttpConstants;
 
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -50,10 +52,35 @@ public abstract class AbstractGraphQlClient extends AbstractRestClient {
 
     @NotNull
     protected <T> T executeGraphQl(
+        @NotNull String query, @NotNull Class<T> dataType, @NotNull String errorMessage,
+        @NotNull Map<String, String> headers
+    ) throws DBException {
+        return executeGraphQl(query, Map.of(), dataType, errorMessage, headers);
+    }
+
+    @NotNull
+    protected <T> T executeGraphQl(
         @NotNull String query, @NotNull Map<String, ?> variables, @NotNull Class<T> dataType, @NotNull String errorMessage
     ) throws DBException {
+        return executeGraphQl(query, variables, dataType, errorMessage, Map.of());
+    }
+
+    @NotNull
+    protected <T> T executeGraphQl(
+        @NotNull String query, @NotNull Map<String, ?> variables, @NotNull Class<T> dataType,
+        @NotNull String errorMessage, @NotNull Map<String, String> headers
+    ) throws DBException {
         Map<String, ?> body = variables.isEmpty() ? Map.of("query", query) : Map.of("query", query, "variables", variables);
-        Map<?, ?> response = executePostRequest("graphql", Map.of(), body, Map.class);
+        Map<?, ?> response;
+        if (headers.isEmpty()) {
+            response = executePostRequest("graphql", Map.of(), body, Map.class);
+        } else {
+            HttpRequest.Builder request = HttpRequest.newBuilder(buildUri("graphql", Map.of()))
+                .header(HttpConstants.HEADER_CONTENT_TYPE, MediaType.JSON.toString())
+                .POST(createBodyPublisher(body, MediaType.JSON));
+            headers.forEach(request::setHeader);
+            response = execute(request, Map.class);
+        }
         List<?> errors = response != null && response.get("errors") instanceof List<?> list ? list : null;
         if (response == null || errors != null && !errors.isEmpty() || !(response.get("data") instanceof Map<?, ?> data)) {
             throw mapGraphQlError(errorMessage, errors);
