@@ -77,6 +77,36 @@ class JDBCDriverWrapperVersionTest {
     }
 
     @Test
+    void treatsBuildMetadataAsReleaseEquivalent() {
+        assertDoesNotThrow(
+            () -> JDBCDriverWrapper.checkVersion("example feature", "1.2.3+build.7", "1.2.3", null));
+        assertDoesNotThrow(
+            () -> JDBCDriverWrapper.checkVersion("example feature", "1.2.3", "1.2.3+build.7", null));
+        assertThrows(SQLFeatureNotSupportedException.class,
+            () -> JDBCDriverWrapper.checkVersion("example feature", "2.0+build.7", "1.0", "2.0"));
+        assertThrows(SQLFeatureNotSupportedException.class,
+            () -> JDBCDriverWrapper.checkVersion("example feature", "2.0", "1.0", "2.0+build.7"));
+    }
+
+    @Test
+    void preservesPrereleaseOrderingWhenBuildMetadataIsPresent() {
+        assertThrows(SQLFeatureNotSupportedException.class,
+            () -> JDBCDriverWrapper.checkVersion("example feature", "1.2.3-beta+build.7", "1.2.3", null));
+        assertDoesNotThrow(
+            () -> JDBCDriverWrapper.checkVersion("example feature", "1.2.3-beta+build.7", "1.2.3-beta", null));
+    }
+
+    @Test
+    void convertsParserFailuresToCompatibilityErrors() {
+        for (String version : List.of("1-+", "1++", "1-a+")) {
+            SQLFeatureNotSupportedException error = assertThrows(SQLFeatureNotSupportedException.class,
+                () -> JDBCDriverWrapper.checkVersion("example feature", version, "1.0", null));
+            assertInstanceOf(IllegalArgumentException.class, error.getCause());
+            assertTrue(error.getMessage().contains(version));
+        }
+    }
+
+    @Test
     void reportsMissingOrMalformedVersionMetadata() {
         assertThrows(SQLFeatureNotSupportedException.class,
             () -> JDBCDriverWrapper.checkVersion("example feature", null, "1.0", null));

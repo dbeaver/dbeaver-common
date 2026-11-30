@@ -48,13 +48,26 @@ public interface JDBCDriverWrapper {
         if (actualVersion == null || !actualVersion.matches("\\d+(?:\\.\\d+)*(?:[-+].+)?")) {
             throw new SQLFeatureNotSupportedException("Cannot determine native version for " + feature + ": " + actualVersion);
         }
-        Version actual = Version.parse(actualVersion);
-        if (actual.compareTo(Version.parse(minimumVersion)) < 0
-            || maximumVersion != null && actual.compareTo(Version.parse(maximumVersion)) >= 0
+        Version actual;
+        try {
+            actual = parseVersionWithoutBuildMetadata(actualVersion);
+        } catch (IllegalArgumentException e) {
+            throw new SQLFeatureNotSupportedException("Cannot determine native version for " + feature + ": " + actualVersion, e);
+        }
+        if (actual.compareTo(parseVersionWithoutBuildMetadata(minimumVersion)) < 0
+            || maximumVersion != null && actual.compareTo(parseVersionWithoutBuildMetadata(maximumVersion)) >= 0
         ) {
             throw new SQLFeatureNotSupportedException(feature + " requires native version ["
                 + minimumVersion + ", " + (maximumVersion == null ? "unbounded" : maximumVersion)
                 + "); loaded version " + actualVersion);
         }
+    }
+
+    @NotNull
+    private static Version parseVersionWithoutBuildMetadata(@NotNull String version) {
+        // Validate the full version first so malformed build suffixes are not silently discarded.
+        Version parsed = Version.parse(version);
+        int buildSeparator = version.indexOf('+');
+        return buildSeparator < 0 ? parsed : Version.parse(version.substring(0, buildSeparator));
     }
 }
