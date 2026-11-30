@@ -16,15 +16,45 @@
  */
 package com.dbeaver.jdbc.wrapper;
 
+import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
+
+import java.lang.module.ModuleDescriptor.Version;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 
 /** Base contract for native JDBC adapters. Public adapter APIs must not expose native driver classes. */
 public interface JDBCDriverWrapper {
     /**
      * Checks the actual driver loaded at runtime, before any operation with side effects.
      * Implementations must not open connections or register credentials here.
+     * Bounds describe the required native APIs, not the version used to compile the wrapper.
+     * Operations using additional native features must check their own ranges before use.
      *
      * @throws java.sql.SQLFeatureNotSupportedException if this adapter does not support the loaded driver version
      */
     void checkCompatibility() throws SQLException;
+
+    /**
+     * Checks an inclusive minimum and an optional exclusive maximum native feature version.
+     * A null maximum allows newer versions, including newer major versions.
+     */
+    static void checkVersion(
+        @NotNull String feature,
+        @Nullable String actualVersion,
+        @NotNull String minimumVersion,
+        @Nullable String maximumVersion
+    ) throws SQLFeatureNotSupportedException {
+        if (actualVersion == null || !actualVersion.matches("\\d+(?:\\.\\d+)*(?:[-+].+)?")) {
+            throw new SQLFeatureNotSupportedException("Cannot determine native version for " + feature + ": " + actualVersion);
+        }
+        Version actual = Version.parse(actualVersion);
+        if (actual.compareTo(Version.parse(minimumVersion)) < 0
+            || maximumVersion != null && actual.compareTo(Version.parse(maximumVersion)) >= 0
+        ) {
+            throw new SQLFeatureNotSupportedException(feature + " requires native version ["
+                + minimumVersion + ", " + (maximumVersion == null ? "unbounded" : maximumVersion)
+                + "); loaded version " + actualVersion);
+        }
+    }
 }
