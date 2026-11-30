@@ -17,7 +17,6 @@
 package com.dbeaver.jdbc.wrapper.test;
 
 import com.dbeaver.jdbc.wrapper.JDBCDriverWrapper;
-import com.dbeaver.jdbc.wrapper.JDBCWrapperDescriptor;
 import com.dbeaver.jdbc.wrapper.JDBCWrapperLoader;
 import org.jkiss.code.NotNull;
 import org.junit.jupiter.api.Test;
@@ -30,33 +29,44 @@ import static org.junit.jupiter.api.Assertions.*;
 class JDBCWrapperLoaderTest {
     @Test
     void sharesApiWithApplicationButDefinesImplementationSeparately() throws Exception {
-        JDBCDriverWrapper wrapper = JDBCWrapperLoader.load(JDBCDriverWrapper.class, ClassLoader.getPlatformClassLoader(),
-            descriptor("CompatibleWrapper"));
+        JDBCDriverWrapper wrapper = load("TestCompatibleWrapper");
         assertNotSame(getClass().getClassLoader(), wrapper.getClass().getClassLoader());
         assertSame(ClassLoader.getPlatformClassLoader(), wrapper.getClass().getClassLoader().getParent());
         wrapper.checkCompatibility();
     }
 
     @Test
-    void selectsNextVersionAfterIncompatibleOrUnlinkableImplementation() throws Exception {
-        JDBCDriverWrapper wrapper = JDBCWrapperLoader.load(JDBCDriverWrapper.class, ClassLoader.getPlatformClassLoader(),
-            descriptor("IncompatibleWrapper"), descriptor("UnlinkableWrapper"), descriptor("CompatibleWrapper"));
-        assertEquals("CompatibleWrapper", wrapper.getClass().getSimpleName());
+    void rejectsIncompatibleImplementation() {
+        SQLFeatureNotSupportedException error = assertThrows(SQLFeatureNotSupportedException.class,
+            () -> load("TestIncompatibleWrapper"));
+        assertEquals("Unsupported fixture version", error.getMessage());
     }
 
     @Test
-    void reportsAllFailuresWithTheirCauses() {
+    void reportsUnlinkableImplementationWithItsCause() {
         SQLException error = assertThrows(SQLFeatureNotSupportedException.class,
-            () -> JDBCWrapperLoader.load(JDBCDriverWrapper.class, ClassLoader.getPlatformClassLoader(),
-                descriptor("IncompatibleWrapper"), descriptor("UnlinkableWrapper"), descriptor("MissingWrapper")));
-        assertEquals(3, error.getSuppressed().length);
-        assertInstanceOf(SQLFeatureNotSupportedException.class, error.getSuppressed()[0].getCause());
-        assertInstanceOf(NoClassDefFoundError.class, error.getSuppressed()[1].getCause());
-        assertInstanceOf(ClassNotFoundException.class, error.getSuppressed()[2].getCause());
+            () -> load("TestUnlinkableWrapper"));
+        assertInstanceOf(NoClassDefFoundError.class, error.getCause());
+    }
+
+    @Test
+    void reportsMissingImplementationWithItsCause() {
+        SQLException error = assertThrows(SQLFeatureNotSupportedException.class,
+            () -> load("TestMissingWrapper"));
+        assertInstanceOf(ClassNotFoundException.class, error.getCause());
+    }
+
+    @Test
+    void reportsConstructorFailureWithItsOriginalCause() {
+        SQLException error = assertThrows(SQLFeatureNotSupportedException.class,
+            () -> load("TestFailingConstructorWrapper"));
+        SQLException cause = assertInstanceOf(SQLException.class, error.getCause());
+        assertEquals("Fixture initialization failed", cause.getMessage());
     }
 
     @NotNull
-    private static JDBCWrapperDescriptor descriptor(@NotNull String name) {
-        return new JDBCWrapperDescriptor(JDBCWrapperLoaderTest.class, "com.dbeaver.jdbc.wrapper.fixture." + name);
+    private static JDBCDriverWrapper load(@NotNull String name) throws SQLException {
+        return JDBCWrapperLoader.load(JDBCDriverWrapper.class, ClassLoader.getPlatformClassLoader(),
+            JDBCWrapperLoaderTest.class, "com.dbeaver.jdbc.wrapper.fixture." + name);
     }
 }

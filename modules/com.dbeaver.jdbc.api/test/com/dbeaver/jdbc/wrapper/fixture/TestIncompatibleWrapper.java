@@ -16,9 +16,11 @@
  */
 package com.dbeaver.jdbc.wrapper.fixture;
 
-public final class UnlinkableWrapper extends CompatibleWrapper {
+import java.sql.SQLFeatureNotSupportedException;
+
+public final class TestIncompatibleWrapper extends TestCompatibleWrapper {
     @Override
-    public void checkCompatibility() {
-        throw new NoClassDefFoundError("Missing native fixture dependency");
+    public void checkCompatibility() throws SQLFeatureNotSupportedException {
+        throw new SQLFeatureNotSupportedException("Unsupported fixture version");
     }
 }

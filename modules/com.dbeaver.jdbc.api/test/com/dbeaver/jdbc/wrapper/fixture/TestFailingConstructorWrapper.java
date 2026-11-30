@@ -16,11 +16,10 @@
  */
 package com.dbeaver.jdbc.wrapper.fixture;
 
-import java.sql.SQLFeatureNotSupportedException;
+import java.sql.SQLException;
 
-public final class IncompatibleWrapper extends CompatibleWrapper {
-    @Override
-    public void checkCompatibility() throws SQLFeatureNotSupportedException {
-        throw new SQLFeatureNotSupportedException("Unsupported fixture version");
+public final class TestFailingConstructorWrapper extends TestCompatibleWrapper {
+    public TestFailingConstructorWrapper() throws SQLException {
+        throw new SQLException("Fixture initialization failed");
     }
 }

@@ -30,47 +30,49 @@ public final class JDBCWrapperLoader {
     }
 
     /**
-     * Tries implementations in preference order. No global cache is retained: the caller may retain
-     * the result for the lifetime of its driver, without preventing driver class loader disposal.
+     * Loads one implementation selected by the caller. The source class belongs to the bundle
+     * containing that implementation; the API may belong to a separate shared bundle.
+     * No global cache is retained: the caller may retain the result for the lifetime of its driver.
      * Reflection is limited to constructing our own adapters; native API calls are compiled normally.
      */
     @NotNull
     public static <T extends JDBCDriverWrapper> T load(
         @NotNull Class<T> api,
         @NotNull ClassLoader driverLoader,
-        @NotNull JDBCWrapperDescriptor... implementations
+        @NotNull Class<?> source,
+        @NotNull String implementationClass
     ) throws SQLException {
-        SQLException failure = new SQLFeatureNotSupportedException("No compatible native JDBC wrapper for " + api.getName());
-        for (JDBCWrapperDescriptor descriptor : implementations) {
-            try {
-                ClassLoader loader = new WrapperClassLoader(api, driverLoader, descriptor);
-                T wrapper = api.cast(loader.loadClass(descriptor.implementationClass()).getConstructor().newInstance());
-                wrapper.checkCompatibility();
-                return wrapper;
-            } catch (InvocationTargetException e) {
-                failure.addSuppressed(new SQLException("Cannot initialize " + descriptor.implementationClass(), e.getCause()));
-            } catch (ReflectiveOperationException | LinkageError | ClassCastException | SQLException e) {
-                failure.addSuppressed(new SQLException("Cannot use " + descriptor.implementationClass(), e));
-            }
+        try {
+            ClassLoader loader = new WrapperClassLoader(api, driverLoader, source, implementationClass);
+            T wrapper = api.cast(loader.loadClass(implementationClass).getConstructor().newInstance());
+            wrapper.checkCompatibility();
+            return wrapper;
+        } catch (InvocationTargetException e) {
+            throw new SQLFeatureNotSupportedException("Cannot initialize native JDBC wrapper " + implementationClass, e.getCause());
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+            throw new SQLFeatureNotSupportedException("Cannot load native JDBC wrapper " + implementationClass, e);
         }
-        throw failure;
     }
 
     private static final class WrapperClassLoader extends ClassLoader {
         private final Class<?> api;
-        private final JDBCWrapperDescriptor descriptor;
+        private final Class<?> source;
         private final String implementationPackage;
 
         private WrapperClassLoader(
             @NotNull Class<?> api,
             @NotNull ClassLoader driverLoader,
-            @NotNull JDBCWrapperDescriptor descriptor
+            @NotNull Class<?> source,
+            @NotNull String implementationClass
         ) {
             super(driverLoader);
             this.api = api;
-            this.descriptor = descriptor;
-            String name = descriptor.implementationClass();
-            implementationPackage = name.substring(0, name.lastIndexOf('.') + 1);
+            this.source = source;
+            int separator = implementationClass.lastIndexOf('.');
+            if (separator < 0) {
+                throw new IllegalArgumentException("A wrapper implementation must have a dedicated package");
+            }
+            implementationPackage = implementationClass.substring(0, separator + 1);
             if ((api.getPackageName() + '.').startsWith(implementationPackage)) {
                 throw new IllegalArgumentException("Wrapper implementation and API must be in separate packages");
             }
@@ -105,12 +107,12 @@ public final class JDBCWrapperLoader {
         @Override
         protected Class<?> findClass(@NotNull String name) throws ClassNotFoundException {
             String resource = '/' + name.replace('.', '/') + ".class";
-            try (InputStream input = descriptor.source().getResourceAsStream(resource)) {
+            try (InputStream input = source.getResourceAsStream(resource)) {
                 if (input == null) {
                     throw new ClassNotFoundException(name);
                 }
                 byte[] bytes = input.readAllBytes();
-                return defineClass(name, bytes, 0, bytes.length, descriptor.source().getProtectionDomain());
+                return defineClass(name, bytes, 0, bytes.length, source.getProtectionDomain());
             } catch (IOException e) {
                 throw new ClassNotFoundException(name, e);
             }
