@@ -26,23 +26,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JDBCDriverWrapperVersionTest {
     @Test
-    void acceptsH2BaselineAndNewerMajorReleases() throws Exception {
+    void acceptsH2BaselineAndNewerMajorReleases() {
         for (String version : List.of("1.4.200", "2.5.252", "3.0.0")) {
-            JDBCDriverWrapper.checkVersion("H2 result-set construction", version, "1.4.200", null);
+            assertDoesNotThrow(
+                () -> JDBCDriverWrapper.checkVersion("H2 result-set construction", version, "1.4.200", null), version);
         }
     }
 
     @Test
-    void acceptsOracleGssBaselineAndNewerMajorReleases() throws Exception {
+    void acceptsOracleGssBaselineAndNewerMajorReleases() {
         for (String version : List.of("19.3.0.0.0", "21.1.0.0.0", "23.26.4.0.0", "26.1")) {
-            JDBCDriverWrapper.checkVersion("Oracle Kerberos GSS credentials", version, "19.3", null);
+            assertDoesNotThrow(
+                () -> JDBCDriverWrapper.checkVersion("Oracle Kerberos GSS credentials", version, "19.3", null), version);
         }
     }
 
     @Test
-    void acceptsAlloyDbNamedConnectorBaselineAndNewerMajorReleases() throws Exception {
+    void acceptsAlloyDbNamedConnectorBaselineAndNewerMajorReleases() {
         for (String version : List.of("0.2.0", "1.4.1", "2.0.0")) {
-            JDBCDriverWrapper.checkVersion("AlloyDB named connector credentials", version, "0.2.0", null);
+            assertDoesNotThrow(
+                () -> JDBCDriverWrapper.checkVersion("AlloyDB named connector credentials", version, "0.2.0", null), version);
         }
     }
 
