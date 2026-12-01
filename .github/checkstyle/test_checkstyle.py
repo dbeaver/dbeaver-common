@@ -82,6 +82,22 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual([(1, 20)], ranges["New.java"])
         self.assertNotIn("Deleted.java", ranges)
 
+    def test_diff_context_ignores_non_source_legacy_encodings(self):
+        source_paths = ("Sample.java", "nested/plugin.xml", "messages.properties")
+        for path in source_paths:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("original\n", encoding="utf-8")
+        (self.root / "LICENSE.txt").write_bytes(b"Copyright \xa9 vendor\n")
+        base = self.commit()
+        for path in source_paths:
+            (self.root / path).write_text("changed\n", encoding="utf-8")
+        (self.root / "LICENSE.txt").write_bytes(b"Copyright \xa9 updated vendor\n")
+        self.commit()
+
+        ranges = checkstyle.diff_context(self.root, base)
+        self.assertEqual({path: [(1, 1)] for path in source_paths}, ranges)
+
     def test_merge_commit_uses_first_parent_when_event_base_is_unavailable(self):
         (self.root / "Sample.java").write_text("original\n", encoding="utf-8")
         base = self.commit()
