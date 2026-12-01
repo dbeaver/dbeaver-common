@@ -71,16 +71,7 @@ public abstract class AbstractGraphQlClient extends AbstractRestClient {
         @NotNull String errorMessage, @NotNull Map<String, String> headers
     ) throws DBException {
         Map<String, ?> body = variables.isEmpty() ? Map.of("query", query) : Map.of("query", query, "variables", variables);
-        Map<?, ?> response;
-        if (headers.isEmpty()) {
-            response = executePostRequest("graphql", Map.of(), body, Map.class);
-        } else {
-            HttpRequest.Builder request = HttpRequest.newBuilder(buildUri("graphql", Map.of()))
-                .header(HttpConstants.HEADER_CONTENT_TYPE, MediaType.JSON.toString())
-                .POST(createBodyPublisher(body, MediaType.JSON));
-            headers.forEach(request::setHeader);
-            response = execute(request, Map.class);
-        }
+        Map<?, ?> response = postGraphQl(body, headers);
         List<?> errors = response != null && response.get("errors") instanceof List<?> list ? list : null;
         if (response == null || errors != null && !errors.isEmpty() || !(response.get("data") instanceof Map<?, ?> data)) {
             throw mapGraphQlError(errorMessage, errors);
@@ -93,6 +84,18 @@ public abstract class AbstractGraphQlClient extends AbstractRestClient {
         } catch (JsonParseException e) {
             throw new DBException("Invalid GraphQL response", e);
         }
+    }
+
+    @Nullable
+    private Map<?, ?> postGraphQl(@NotNull Map<String, ?> body, @NotNull Map<String, String> headers) throws DBException {
+        if (headers.isEmpty()) {
+            return executePostRequest("graphql", Map.of(), body, Map.class);
+        }
+        HttpRequest.Builder request = HttpRequest.newBuilder(buildUri("graphql", Map.of()))
+            .header(HttpConstants.HEADER_CONTENT_TYPE, MediaType.JSON.toString())
+            .POST(createBodyPublisher(body, MediaType.JSON));
+        headers.forEach(request::setHeader);
+        return execute(request, Map.class);
     }
 
     @NotNull
