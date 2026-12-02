@@ -87,7 +87,7 @@ public abstract class AbstractGraphQlClient extends AbstractRestClient {
     }
 
     @Nullable
-    private Map<?, ?> postGraphQl(@NotNull Map<String, ?> body, @NotNull Map<String, String> headers) throws DBException {
+    Map<?, ?> postGraphQl(@NotNull Map<String, ?> body, @NotNull Map<String, String> headers) throws DBException {
         if (headers.isEmpty()) {
             return executePostRequest("graphql", Map.of(), body, Map.class);
         }
