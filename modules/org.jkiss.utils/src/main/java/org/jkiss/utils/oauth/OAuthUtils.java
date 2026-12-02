@@ -19,6 +19,8 @@ package org.jkiss.utils.oauth;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
+import org.jkiss.utils.CommonUtils;
 import org.jkiss.utils.HttpConstants;
 import org.jkiss.utils.IOUtils;
 import org.jkiss.utils.oauth.code.OAuthRequestURLBuilder;
@@ -77,6 +79,7 @@ public class OAuthUtils {
         }
     }
 
+    @NotNull
     public static OAuthTokens refreshAccessToken(
         @NotNull String tokenEndpoint,
         @NotNull String clientId,
@@ -84,10 +87,24 @@ public class OAuthUtils {
         @NotNull String scope,
         int timeoutSec
     ) throws IOException {
+        return refreshAccessToken(tokenEndpoint, clientId, null, refreshToken, scope, timeoutSec);
+    }
 
+    @NotNull
+    public static OAuthTokens refreshAccessToken(
+        @NotNull String tokenEndpoint,
+        @NotNull String clientId,
+        @Nullable String clientSecret,
+        @NotNull String refreshToken,
+        @NotNull String scope,
+        int timeoutSec
+    ) throws IOException {
         Map<String, String> tokenParams = new HashMap<>();
         tokenParams.put(OAuthConstants.PARAM_GRANT_TYPE, OAuthConstants.GRANT_TYPE_REFRESH_TOKEN);
         tokenParams.put(OAuthConstants.AUTH_PROP_CLIENT_ID, clientId);
+        if (CommonUtils.isNotEmpty(clientSecret)) {
+            tokenParams.put(OAuthConstants.AUTH_PROP_CLIENT_SECRET, clientSecret);
+        }
         tokenParams.put(OAuthConstants.RESPONSE_PARAM_REFRESH_TOKEN, refreshToken);
         tokenParams.put(OAuthConstants.PARAM_SCOPE, scope);
 
@@ -99,7 +116,12 @@ public class OAuthUtils {
                 String accessToken = jsonObject.get(OAuthConstants.RESPONSE_PARAM_ACCESS_TOKEN).getAsString();
                 String newRefreshToken = jsonObject.has(OAuthConstants.RESPONSE_PARAM_REFRESH_TOKEN)
                     ? jsonObject.get(OAuthConstants.RESPONSE_PARAM_REFRESH_TOKEN).getAsString() : refreshToken;
-                return new OAuthTokens(accessToken, newRefreshToken);
+                var expiresIn = jsonObject.get(OAuthConstants.RESPONSE_PARAM_EXPIRES_IN);
+                return new OAuthTokens(
+                    accessToken,
+                    newRefreshToken,
+                    expiresIn != null && expiresIn.isJsonPrimitive() ? expiresIn.getAsString() : null
+                );
             }
         }
         throw new IOException("Failed to refresh access token. HTTP status: " + response.statusCode() + ", body: " + response.body());

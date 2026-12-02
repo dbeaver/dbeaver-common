@@ -37,6 +37,7 @@ public class OAuthConstants {
     public static final String PARAM_REDIRECT_URI = "redirect_uri";
     public static final String PARAM_RESPONSE_TYPE = "response_type";
     public static final String PARAM_SCOPE = "scope";
+    public static final String RESPONSE_PARAM_EXPIRES_IN = "expires_in";
     public static final String PARAM_STATE = "state";
     public static final String RESULT_PROP_TOKEN_ID = "id_token";
     public static final String GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials";
