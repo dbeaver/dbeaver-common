@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 class AbstractGraphQlClientTest {
     private final AtomicReference<String> response = new AtomicReference<>();
     private final AtomicReference<String> request = new AtomicReference<>();
+    private final AtomicReference<String> authorization = new AtomicReference<>();
     private HttpServer server;
     private Client client;
 
@@ -42,6 +43,7 @@ class AbstractGraphQlClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/graphql", exchange -> {
             request.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             byte[] body = response.get().getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, body.length);
             try (var output = exchange.getResponseBody()) {
@@ -74,6 +76,20 @@ class AbstractGraphQlClientTest {
             """);
         Assertions.assertEquals("Desktop", client.read().item().name());
         Assertions.assertFalse(request.get().contains("\"variables\""));
+    }
+
+    @Test
+    void appliesHeadersToOnlyTheSpecifiedRequest() throws DBException {
+        response.set("""
+            {"data":{"item":{"name":"Desktop"}}}
+            """);
+        Assertions.assertEquals("Desktop", client.read(Map.of("id", "dam-1"), Map.of("Authorization", "Bearer first"))
+            .item().name());
+        Assertions.assertEquals("Bearer first", authorization.get());
+        Assertions.assertEquals("Desktop", client.readWithHeaders(Map.of("Authorization", "Bearer second")).item().name());
+        Assertions.assertEquals("Bearer second", authorization.get());
+        Assertions.assertEquals("Desktop", client.read().item().name());
+        Assertions.assertNull(authorization.get());
     }
 
     @Test
@@ -124,6 +140,17 @@ class AbstractGraphQlClientTest {
         @NotNull
         ItemData read() throws DBException {
             return executeGraphQl("query { item { name } }", ItemData.class, "Could not read item");
+        }
+
+        @NotNull
+        ItemData readWithHeaders(@NotNull Map<String, String> headers) throws DBException {
+            return executeGraphQl("query { item { name } }", ItemData.class, "Could not read item", headers);
+        }
+
+        @NotNull
+        ItemData read(@NotNull Map<String, ?> variables, @NotNull Map<String, String> headers) throws DBException {
+            return executeGraphQl("query($id: ID) { item(id: $id) { name } }", variables, ItemData.class,
+                "Could not read item", headers);
         }
 
         @NotNull
