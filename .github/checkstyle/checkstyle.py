@@ -14,6 +14,9 @@ import tempfile
 from xml.etree import ElementTree
 
 
+SOURCE_PATTERNS = ("*.java", "*.xml", "*.properties")
+
+
 class ReportTreeBuilder(ElementTree.TreeBuilder):
     """Accept Checkstyle reports without permitting DTDs or entity declarations."""
 
@@ -41,8 +44,9 @@ def diff_base(root, base):
 
 
 def diff_context(root, base):
-    """Map changed paths to new-side hunk ranges, including three context lines."""
-    paths = git(root, "diff", "--no-renames", "--name-only", "-z", "--diff-filter=ACM", base, "HEAD", "--").split("\0")
+    """Map changed source paths to new-side hunk ranges, including three context lines."""
+    paths = git(root, "diff", "--no-renames", "--name-only", "-z", "--diff-filter=ACM",
+                base, "HEAD", "--", *SOURCE_PATTERNS).split("\0")
     ranges = {}
     for path in filter(None, paths):
         diff = git(root, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=3", base, "HEAD", "--", path)
@@ -101,7 +105,7 @@ def report(document, root, ranges=None):
 
 
 def analyze(jar, plugin, config, root):
-    files = git(root, "ls-files", "-z", "--", "*.java", "*.xml", "*.properties").split("\0")
+    files = git(root, "ls-files", "-z", "--", *SOURCE_PATTERNS).split("\0")
     # Restrict analysis to tracked files in the target repository, excluding tool checkouts.
     files = [str((root / path).resolve()) for path in filter(None, files)
              if not (root / path).is_symlink() and (root / path).is_file()
