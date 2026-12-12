@@ -19,6 +19,12 @@ What is inside:
 ### [org.jkiss.utils](modules%2Forg.jkiss.utils)
 
 Various utilities (similar to Apache Commons and Google Guava).  
+
+For an Eclipse PDE workspace launch, run `mvn -pl :org.jkiss.utils -am generate-resources`
+from this repository and refresh the bundle before launching. This generates the
+release-version resource used by both Maven and PDE. Regenerate it after a release
+version change or after cleaning the Maven output.
+
 #### Maven:
 ```xml
     <dependency>
