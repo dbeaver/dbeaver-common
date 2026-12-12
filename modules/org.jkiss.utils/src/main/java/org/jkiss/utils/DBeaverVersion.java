@@ -16,26 +16,29 @@
  */
 package org.jkiss.utils;
 
-import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 public final class DBeaverVersion {
-    /** The release version (major.minor.patch) from the DBeaver Common Maven build. */
-    @NotNull
+    /** The Maven release version (major.minor.patch), or null when running without filtered build resources. */
+    @Nullable
     public static final String CURRENT = readVersion();
 
     private DBeaverVersion() {
     }
 
-    @NotNull
+    @Nullable
     private static String readVersion() {
         try (var resource = DBeaverVersion.class.getResourceAsStream("dbeaver-version.txt")) {
             if (resource == null) {
-                throw new IllegalStateException("Missing DBeaver build version");
+                return null;
             }
             String version = new String(resource.readAllBytes(), StandardCharsets.UTF_8).strip();
+            if ("${dbeaver-version}".equals(version)) {
+                return null;
+            }
             if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
                 throw new IllegalStateException("Invalid DBeaver build version: " + version);
             }
