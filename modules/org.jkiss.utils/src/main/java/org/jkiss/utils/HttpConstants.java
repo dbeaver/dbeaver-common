@@ -28,7 +28,14 @@ public class HttpConstants {
     public static final String HEADER_CACHE_CONTROL = "Cache-Control";
     public static final String HEADER_REFERRER_POLICY = "Referrer-Policy";
     public static final String HEADER_HOST = "Host";
+    public static final String HEADER_ORIGIN = "Origin";
+    public static final String HEADER_SEC_FETCH_SITE = "Sec-Fetch-Site";
+    public static final String HEADER_X_ORIGIN = "X-Origin";
     public static final String HEADER_X_FORWARDED_FOR = "X-Forwarded-For";
+    public static final String HEADER_X_FORWARDED_SCHEME = "X-Forwarded-Scheme";
+    public static final String HEADER_X_FORWARDED_PROTO = "X-Forwarded-Proto";
+    public static final String HEADER_X_FORWARDED_HOST = "X-Forwarded-Host";
+    public static final String HEADER_X_FORWARDED_PORT = "X-Forwarded-Port";
     public static final String HEADER_AUTHORIZATION = "Authorization";
     public static final String HEADER_API_KEY = "X-API-Key";
     public static final String HEADER_AUTHENTICATE = "WWW-Authenticate";
