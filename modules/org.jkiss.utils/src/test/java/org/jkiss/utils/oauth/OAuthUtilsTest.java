@@ -31,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OAuthUtilsTest {
     @Test
@@ -81,7 +80,7 @@ class OAuthUtilsTest {
             assertEquals("fresh-token", tokens.accessToken());
             assertEquals("refresh-token", tokens.refreshToken());
             assertFalse(tokens.expiresAt().isBefore(before.plusSeconds(3600)));
-            assertTrue(tokens.expiresAt().isBefore(Instant.now().plusSeconds(3600)));
+            assertFalse(tokens.expiresAt().isAfter(Instant.now().plusSeconds(3600)));
         } finally {
             server.stop(0);
         }
