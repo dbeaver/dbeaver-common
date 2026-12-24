@@ -3,6 +3,8 @@ package com.dbeaver.jre
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+private const val WINDOWS = "windows"
+
 @Serializable
 internal data class Catalog(val current: Int, val releases: Map<Int, Release>) {
     companion object {
@@ -54,7 +56,7 @@ internal data class Distribution(
 @Serializable
 internal data class Artifact(val os: String, val arch: String, val url: String, val sha256: String) {
     init {
-        require(os in setOf("linux", "macosx", "windows") && arch in setOf("x86_64", "aarch64"))
+        require(os in setOf("linux", "macosx", WINDOWS) && arch in setOf("x86_64", "aarch64"))
         require(url.startsWith("https://") && (url.endsWith(".zip") || url.endsWith(".tar.gz")))
         require(sha256.matches(Regex("[a-f0-9]{64}"))) { "Invalid SHA-256 for $url" }
     }
@@ -65,7 +67,7 @@ internal data class BuildPlan(val host: Jdk, val targets: List<Jdk>)
 internal data class Jdk(val major: Int, val distribution: Distribution, val artifact: Artifact) {
     val target = "${artifact.os}-${artifact.arch}"
     val archiveName = "jre-$major-$target-${JreFlavor.DESKTOP.name.lowercase()}.zip"
-    val windows = artifact.os == "windows"
+    val windows = artifact.os == WINDOWS
     val mac = artifact.os == "macosx"
 }
 
@@ -73,7 +75,7 @@ private fun hostTarget(): String {
     val os = System.getProperty("os.name").lowercase()
     val arch = System.getProperty("os.arch").lowercase()
     val system = when {
-        os.startsWith("windows") -> "windows"
+        os.startsWith(WINDOWS) -> WINDOWS
         os.startsWith("mac") -> "macosx"
         else -> os
     }

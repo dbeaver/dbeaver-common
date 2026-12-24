@@ -68,17 +68,7 @@ internal class JdkDownloads(
         val request = HttpRequest.newBuilder(URI.create(artifact.url)).timeout(Duration.ofMinutes(15)).build()
         val partial = Files.createTempFile(cache, "jdk-", ".part")
         try {
-            var attempt = 0
-            while (true) {
-                try {
-                    network.withPermit { runInterruptible { transfer(request, partial) } }
-                    break
-                } catch (e: IOException) {
-                    if (e is SSLHandshakeException || e is FileSystemException || attempt == ATTEMPTS - 1) throw e
-                    log.warn("Retrying ${request.uri()}: ${e.message}")
-                    backoff(attempt++, (e as? TemporaryHttpError)?.retryAfter)
-                }
-            }
+            downloadWithRetries(request, partial)
             retryLockedFile { Files.move(partial, destination) }
         } finally {
             Files.deleteIfExists(partial)
@@ -86,6 +76,20 @@ internal class JdkDownloads(
     }
 
     private class TemporaryHttpError(code: Int, val retryAfter: String?) : IOException("HTTP $code")
+
+    private suspend fun downloadWithRetries(request: HttpRequest, partial: Path) {
+        var attempt = 0
+        while (true) {
+            try {
+                network.withPermit { runInterruptible { transfer(request, partial) } }
+                return
+            } catch (e: IOException) {
+                if (e is SSLHandshakeException || e is FileSystemException || attempt == ATTEMPTS - 1) throw e
+                log.warn("Retrying ${request.uri()}: ${e.message}")
+                backoff(attempt++, (e as? TemporaryHttpError)?.retryAfter)
+            }
+        }
+    }
 
     private fun transfer(request: HttpRequest, partial: Path) {
         val response = client.send(request) { info ->

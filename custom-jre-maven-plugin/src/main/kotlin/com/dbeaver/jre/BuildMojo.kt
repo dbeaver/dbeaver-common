@@ -14,11 +14,13 @@ import org.apache.maven.plugin.logging.Log
 import org.apache.maven.plugins.annotations.Mojo
 import org.apache.maven.plugins.annotations.Parameter
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlin.time.TimeSource
 
+/** Assembles desktop runtime archives for selected targets when customJre.build is enabled. */
 @Mojo(name = "build", threadSafe = true)
 class BuildMojo : AbstractMojo() {
     @field:Parameter(property = "customJre.build", defaultValue = "false")
@@ -59,26 +61,32 @@ class BuildMojo : AbstractMojo() {
         try {
             val plan = Catalog.load().plan(javaVersion, os, arch)
             val builder = RuntimeBuilder(
-                directory.toPath(), outputDirectory.toPath(), log, downloads,
-                cpu ?: Runtime.getRuntime().availableProcessors(), io, links
+                directory.toPath(), outputDirectory.toPath(), log,
+                Limits(downloads, cpu ?: Runtime.getRuntime().availableProcessors(), io, links)
             )
             runBlocking(Dispatchers.IO) { builder.build(plan) }
-        } catch (e: Exception) {
+        } catch (e: IllegalArgumentException) {
+            throw MojoExecutionException("Invalid runtime configuration: ${e.message}", e)
+        } catch (e: IOException) {
+            throw MojoExecutionException("Runtime I/O failed: ${e.message}", e)
+        } catch (e: IllegalStateException) {
             throw MojoExecutionException("Runtime build failed: ${e.message}", e)
         }
     }
 }
 
+private data class Limits(val downloads: Int, val cpu: Int, val io: Int, val links: Int)
+
 private class RuntimeBuilder(
     private val directory: Path,
     private val output: Path,
     private val log: Log,
-    downloads: Int, cpu: Int, io: Int, links: Int
+    limits: Limits
 ) {
-    private val network = Semaphore(downloads)
-    private val processors = Semaphore(cpu)
-    private val disk = Semaphore(io)
-    private val linkers = Semaphore(links)
+    private val network = Semaphore(limits.downloads)
+    private val processors = Semaphore(limits.cpu)
+    private val disk = Semaphore(limits.io)
+    private val linkers = Semaphore(limits.links)
     private val work = directory.resolve("runtime-work")
 
     suspend fun build(plan: BuildPlan) {

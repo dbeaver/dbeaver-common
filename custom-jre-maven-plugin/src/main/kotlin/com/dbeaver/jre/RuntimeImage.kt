@@ -74,38 +74,38 @@ internal fun extractJdk(archive: Path, root: Path) {
         if (executable) file.toFile().setExecutable(true, false)
     }
 
-    val input = Files.newInputStream(archive).buffered()
-    input.use {
-        if (archive.toString().endsWith(".zip")) {
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory) unpack(zip, entry.name, false)
-                }
-            }
-        } else {
-            // Materialize links after extraction so archive entries never write through a link.
-            val links = mutableMapOf<Path, Path>()
-            TarArchiveInputStream(GZIPInputStream(input)).use { tar ->
-                while (true) {
-                    val entry = tar.nextEntry ?: break
-                    when {
-                        entry.isSymbolicLink -> {
-                            val file = destination(entry.name)
-                            val source = file.parent.resolve(entry.linkName).normalize()
-                            require(source.startsWith(root))
-                            links[file] = source
-                        }
-                        entry.isLink -> links[destination(entry.name)] = destination(entry.linkName)
-                        entry.isFile -> unpack(tar, entry.name, entry.mode and 0b001001001 != 0)
-                    }
-                }
-            }
-            for ((file, source) in links) {
-                Files.createDirectories(file.parent)
-                Files.copy(source, file)
+    if (archive.toString().endsWith(".zip")) {
+        ZipInputStream(Files.newInputStream(archive).buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) unpack(zip, entry.name, false)
             }
         }
+        return
+    }
+    // Materialize links after extraction so archive entries never write through a link.
+    val links = mutableMapOf<Path, Path>()
+    fun readTar(tar: TarArchiveInputStream) {
+        while (true) {
+            val entry = tar.nextEntry ?: break
+            when {
+                entry.isSymbolicLink -> {
+                    val file = destination(entry.name)
+                    val source = file.parent.resolve(entry.linkName).normalize()
+                    require(source.startsWith(root))
+                    links[file] = source
+                }
+                entry.isLink -> links[destination(entry.name)] = destination(entry.linkName)
+                entry.isFile -> unpack(tar, entry.name, entry.mode and 0b001001001 != 0)
+            }
+        }
+    }
+    Files.newInputStream(archive).buffered().use { input ->
+        TarArchiveInputStream(GZIPInputStream(input)).use(::readTar)
+    }
+    for ((file, source) in links) {
+        Files.createDirectories(file.parent)
+        Files.copy(source, file)
     }
 }
 
@@ -141,22 +141,26 @@ internal fun zipImage(stage: Path, archive: Path) {
     val partial = Files.createTempFile(archive.parent, "runtime-", ".part")
     try {
         ZipArchiveOutputStream(partial).use { zip ->
-            Files.walk(stage).use { paths ->
-                paths.filter { Files.isRegularFile(it) }.sorted().forEach { file ->
-                    val path = stage.relativize(file).invariantSeparatorsPathString
-                    val relative = path.removePrefix("Contents/Home/")
-                    val entry = ZipArchiveEntry("jre/$path")
-                    val executable = relative.substringBeforeLast('/') == "bin" || relative == "lib/jspawnhelper"
-                    entry.unixMode = UnixStat.FILE_FLAG or
-                        (if (executable) UnixStat.DEFAULT_DIR_PERM else UnixStat.DEFAULT_FILE_PERM)
-                    zip.putArchiveEntry(entry)
-                    Files.copy(file, zip)
-                    zip.closeArchiveEntry()
-                }
-            }
+            writeEntries(stage, zip)
         }
         Files.move(partial, archive, REPLACE_EXISTING)
     } finally {
         Files.deleteIfExists(partial)
+    }
+}
+
+private fun writeEntries(stage: Path, zip: ZipArchiveOutputStream) {
+    Files.walk(stage).use { paths ->
+        paths.filter { Files.isRegularFile(it) }.sorted().forEach { file ->
+            val path = stage.relativize(file).invariantSeparatorsPathString
+            val relative = path.removePrefix("Contents/Home/")
+            val entry = ZipArchiveEntry("jre/$path")
+            val executable = relative.substringBeforeLast('/') == "bin" || relative == "lib/jspawnhelper"
+            entry.unixMode = UnixStat.FILE_FLAG or
+                (if (executable) UnixStat.DEFAULT_DIR_PERM else UnixStat.DEFAULT_FILE_PERM)
+            zip.putArchiveEntry(entry)
+            Files.copy(file, zip)
+            zip.closeArchiveEntry()
+        }
     }
 }
