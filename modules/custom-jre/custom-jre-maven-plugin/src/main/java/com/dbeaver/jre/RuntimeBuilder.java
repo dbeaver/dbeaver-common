@@ -60,13 +60,15 @@ final class RuntimeBuilder {
         links = new Semaphore(limits.links());
     }
 
-    static void withPermit(Semaphore resource, Operation operation) throws IOException, InterruptedException {
-        resource.acquire();
-        try {
-            operation.run();
-        } finally {
-            resource.release();
+    @FunctionalInterface
+    interface Permit extends AutoCloseable {
+        static Permit acquire(Semaphore resource) throws InterruptedException {
+            resource.acquire();
+            return resource::release;
         }
+
+        @Override
+        void close();
     }
 
     void build(Catalog.Plan plan) throws IOException, InterruptedException, ExecutionException {
@@ -113,7 +115,7 @@ final class RuntimeBuilder {
                         return null;
                     });
                 }
-                for (int i = 0; i < jobs.size(); i++) {
+                for (var _ : jobs.values()) {
                     completed.take().get();
                 }
             } finally {
@@ -166,24 +168,36 @@ final class RuntimeBuilder {
 
         void prepare(JdkDownloads source) throws IOException, InterruptedException {
             step("verify", () -> source.verify(jdk.artifact(), cpu, disk));
-            step("extract", () -> JdkDownloads.retryLockedFile(() -> withPermit(disk, () -> {
-                RuntimeImage.clearDirectory(root);
-                RuntimeImage.extract(source.path(jdk.artifact()), unpacked);
-                if (!Files.isDirectory(home.resolve("jmods"))) {
-                    throw new IOException("Missing JMODs in " + home);
+            step("extract", () -> JdkDownloads.retryLockedFile(() -> {
+                try (var _ = Permit.acquire(disk)) {
+                    RuntimeImage.clearDirectory(root);
+                    RuntimeImage.extract(source.path(jdk.artifact()), unpacked);
+                    if (!Files.isDirectory(home.resolve("jmods"))) {
+                        throw new IOException("Missing JMODs in " + home);
+                    }
                 }
-            })));
+            }));
             status = "toolchain ready";
         }
 
         void assemble(Path jlink) throws IOException, InterruptedException {
             Path image = root.resolve("image");
             Path stage = root.resolve("stage");
-            step("link", () -> withPermit(links, () -> withPermit(cpu, () -> RuntimeImage.link(jlink, jdk, home, image))));
-            step("stage", () -> JdkDownloads.retryLockedFile(() ->
-                withPermit(disk, () -> RuntimeImage.stage(jdk, unpacked, image, stage))));
-            step("zip", () -> JdkDownloads.retryLockedFile(() ->
-                withPermit(cpu, () -> withPermit(disk, () -> RuntimeImage.zip(stage, archive)))));
+            step("link", () -> {
+                try (var _ = Permit.acquire(links); var _ = Permit.acquire(cpu)) {
+                    RuntimeImage.link(jlink, jdk, home, image);
+                }
+            });
+            step("stage", () -> JdkDownloads.retryLockedFile(() -> {
+                try (var _ = Permit.acquire(disk)) {
+                    RuntimeImage.stage(jdk, unpacked, image, stage);
+                }
+            }));
+            step("zip", () -> JdkDownloads.retryLockedFile(() -> {
+                try (var _ = Permit.acquire(cpu); var _ = Permit.acquire(disk)) {
+                    RuntimeImage.zip(stage, archive);
+                }
+            }));
             status = "OK";
         }
     }

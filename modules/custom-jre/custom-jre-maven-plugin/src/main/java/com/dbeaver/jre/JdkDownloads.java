@@ -107,31 +107,29 @@ final class JdkDownloads implements AutoCloseable {
     }
 
     private HttpResponse<Path> transfer(HttpRequest request, Path partial) throws IOException, InterruptedException {
-        network.acquire();
-        try {
+        try (var _ = RuntimeBuilder.Permit.acquire(network)) {
             return client.send(request, info -> info.statusCode() == 200
                 ? HttpResponse.BodySubscribers.ofFile(partial)
                 : HttpResponse.BodySubscribers.replacing(partial));
-        } finally {
-            network.release();
         }
     }
 
     private static long retryDelay(String value) {
         try {
             return Duration.ofSeconds(Long.parseLong(value)).toMillis();
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             try {
                 var date = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME);
                 return Duration.between(ZonedDateTime.now(), date).toMillis();
-            } catch (DateTimeParseException invalidHeader) {
+            } catch (DateTimeParseException _) {
                 return 0;
             }
         }
     }
 
     private static void backoff(int attempt, long minimum) throws InterruptedException {
-        Thread.sleep(Math.max(minimum, ThreadLocalRandom.current().nextLong(1000L << attempt)));
+        long windowMillis = Duration.ofSeconds(Math.powExact(2L, attempt)).toMillis();
+        Thread.sleep(Math.max(minimum, ThreadLocalRandom.current().nextLong(windowMillis)));
     }
 
     static void retryLockedFile(RuntimeBuilder.Operation operation) throws IOException, InterruptedException {
@@ -153,15 +151,17 @@ final class JdkDownloads implements AutoCloseable {
         Path file = path(artifact);
         for (int attempt = 0; ; attempt++) {
             MessageDigest digest = sha256();
-            retryLockedFile(() -> RuntimeBuilder.withPermit(cpu, () -> RuntimeBuilder.withPermit(disk, () -> {
-                digest.reset();
-                try (var input = Files.newInputStream(file)) {
+            retryLockedFile(() -> {
+                try (var _ = RuntimeBuilder.Permit.acquire(cpu);
+                     var _ = RuntimeBuilder.Permit.acquire(disk);
+                     var input = Files.newInputStream(file)) {
+                    digest.reset();
                     byte[] buffer = new byte[128 * 1024];
                     for (int count; (count = input.read(buffer)) != -1;) {
                         digest.update(buffer, 0, count);
                     }
                 }
-            })));
+            });
             String actual = HexFormat.of().formatHex(digest.digest());
             if (artifact.sha256().equals(actual)) {
                 return;
