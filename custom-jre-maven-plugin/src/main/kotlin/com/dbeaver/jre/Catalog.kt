@@ -4,6 +4,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private const val WINDOWS = "windows"
+private const val MACOS = "macosx"
+private const val X64 = "x86_64"
+private const val ARM64 = "aarch64"
 
 @Serializable
 internal data class Catalog(val current: Int, val releases: Map<Int, Release>) {
@@ -56,7 +59,7 @@ internal data class Distribution(
 @Serializable
 internal data class Artifact(val os: String, val arch: String, val url: String, val sha256: String) {
     init {
-        require(os in setOf("linux", "macosx", WINDOWS) && arch in setOf("x86_64", "aarch64"))
+        require(os in setOf("linux", MACOS, WINDOWS) && arch in setOf(X64, ARM64))
         require(url.startsWith("https://") && (url.endsWith(".zip") || url.endsWith(".tar.gz")))
         require(sha256.matches(Regex("[a-f0-9]{64}"))) { "Invalid SHA-256 for $url" }
     }
@@ -68,7 +71,7 @@ internal data class Jdk(val major: Int, val distribution: Distribution, val arti
     val target = "${artifact.os}-${artifact.arch}"
     val archiveName = "jre-$major-$target-${JreFlavor.DESKTOP.name.lowercase()}.zip"
     val windows = artifact.os == WINDOWS
-    val mac = artifact.os == "macosx"
+    val mac = artifact.os == MACOS
 }
 
 private fun hostTarget(): String {
@@ -76,12 +79,12 @@ private fun hostTarget(): String {
     val arch = System.getProperty("os.arch").lowercase()
     val system = when {
         os.startsWith(WINDOWS) -> WINDOWS
-        os.startsWith("mac") -> "macosx"
+        os.startsWith("mac") -> MACOS
         else -> os
     }
     val cpu = when (arch) {
-        "amd64" -> "x86_64"
-        "arm64" -> "aarch64"
+        "amd64" -> X64
+        "arm64" -> ARM64
         else -> arch
     }
     return "$system-$cpu"

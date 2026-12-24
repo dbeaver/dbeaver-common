@@ -74,34 +74,42 @@ internal fun extractJdk(archive: Path, root: Path) {
         if (executable) file.toFile().setExecutable(true, false)
     }
 
-    if (archive.toString().endsWith(".zip")) {
-        ZipInputStream(Files.newInputStream(archive).buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) unpack(zip, entry.name, false)
-            }
+    Files.newInputStream(archive).buffered().use { input ->
+        if (archive.toString().endsWith(".zip")) {
+            ZipInputStream(input).use { zip -> readZip(zip, ::unpack) }
+        } else {
+            TarArchiveInputStream(GZIPInputStream(input)).use { tar -> readTar(tar, root, ::destination, ::unpack) }
         }
-        return
     }
+}
+
+private fun readZip(zip: ZipInputStream, unpack: (InputStream, String, Boolean) -> Unit) {
+    while (true) {
+        val entry = zip.nextEntry ?: break
+        if (!entry.isDirectory) unpack(zip, entry.name, false)
+    }
+}
+
+private fun readTar(
+    tar: TarArchiveInputStream,
+    root: Path,
+    destination: (String) -> Path,
+    unpack: (InputStream, String, Boolean) -> Unit
+) {
     // Materialize links after extraction so archive entries never write through a link.
     val links = mutableMapOf<Path, Path>()
-    fun readTar(tar: TarArchiveInputStream) {
-        while (true) {
-            val entry = tar.nextEntry ?: break
-            when {
-                entry.isSymbolicLink -> {
-                    val file = destination(entry.name)
-                    val source = file.parent.resolve(entry.linkName).normalize()
-                    require(source.startsWith(root))
-                    links[file] = source
-                }
-                entry.isLink -> links[destination(entry.name)] = destination(entry.linkName)
-                entry.isFile -> unpack(tar, entry.name, entry.mode and 0b001001001 != 0)
+    while (true) {
+        val entry = tar.nextEntry ?: break
+        when {
+            entry.isSymbolicLink -> {
+                val file = destination(entry.name)
+                val source = file.parent.resolve(entry.linkName).normalize()
+                require(source.startsWith(root))
+                links[file] = source
             }
+            entry.isLink -> links[destination(entry.name)] = destination(entry.linkName)
+            entry.isFile -> unpack(tar, entry.name, entry.mode and 0b001001001 != 0)
         }
-    }
-    Files.newInputStream(archive).buffered().use { input ->
-        TarArchiveInputStream(GZIPInputStream(input)).use(::readTar)
     }
     for ((file, source) in links) {
         Files.createDirectories(file.parent)
