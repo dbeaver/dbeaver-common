@@ -21,28 +21,30 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
-import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
+import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 
 /** Assembles desktop runtime archives for selected targets when customJre.build is enabled. */
-@NullMarked
 @Mojo(name = "build", threadSafe = true)
 public class BuildMojo extends AbstractMojo {
     @Parameter(property = "customJre.build", defaultValue = "false")
     private boolean build;
 
     @Parameter(property = "customJre.javaVersion")
-    private @Nullable Integer javaVersion;
+    @Nullable
+    private Integer javaVersion;
 
     @Parameter(property = "customJre.os")
-    private @Nullable String os;
+    @Nullable
+    private String os;
 
     @Parameter(property = "customJre.arch")
-    private @Nullable String arch;
+    @Nullable
+    private String arch;
 
     @Parameter(property = "customJre.downloads", defaultValue = "2")
     private int downloads;
@@ -57,9 +59,11 @@ public class BuildMojo extends AbstractMojo {
     private int links;
 
     @Parameter(defaultValue = "${project.build.directory}", readonly = true)
+    @NotNull
     private File directory;
 
     @Parameter(property = "customJre.outputDirectory", defaultValue = "${project.build.directory}/jre")
+    @NotNull
     private File outputDirectory;
 
     @Override

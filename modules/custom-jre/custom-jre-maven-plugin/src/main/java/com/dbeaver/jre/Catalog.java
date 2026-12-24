@@ -17,8 +17,8 @@
 package com.dbeaver.jre;
 
 import com.google.gson.Gson;
-import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
+import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -26,8 +26,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-@NullMarked
-record Catalog(int current, Map<Integer, Release> releases) {
+record Catalog(int current, @NotNull Map<Integer, Release> releases) {
     private static final String WINDOWS = "windows";
     private static final String MAC = "macosx";
     private static final String X64 = "x86_64";
@@ -35,11 +34,17 @@ record Catalog(int current, Map<Integer, Release> releases) {
 
     enum JreFlavor { DESKTOP, CLI, SERVER }
 
-    record Release(List<Distribution> distributions) {}
+    record Release(@NotNull List<Distribution> distributions) {}
 
-    record Distribution(String vendor, String vm, String javaVersion, String distributionVersion, List<Artifact> artifacts) {}
+    record Distribution(
+        @NotNull String vendor,
+        @NotNull String vm,
+        @NotNull String javaVersion,
+        @NotNull String distributionVersion,
+        @NotNull List<Artifact> artifacts
+    ) {}
 
-    record Artifact(String os, String arch, URI url, String sha256) {
+    record Artifact(@NotNull String os, @NotNull String arch, @NotNull URI url, @NotNull String sha256) {
         Artifact {
             if (!Set.of(WINDOWS, MAC, "linux").contains(os) || !Set.of(X64, ARM64).contains(arch)) {
                 throw new IllegalArgumentException("Invalid target: " + os + "-" + arch);
@@ -51,11 +56,13 @@ record Catalog(int current, Map<Integer, Release> releases) {
         }
     }
 
-    record Jdk(int major, Distribution distribution, Artifact artifact) {
+    record Jdk(int major, @NotNull Distribution distribution, @NotNull Artifact artifact) {
+        @NotNull
         String target() {
             return artifact.os() + "-" + artifact.arch();
         }
 
+        @NotNull
         String archiveName() {
             return "jre-" + major + "-" + target() + "-" + JreFlavor.DESKTOP.name().toLowerCase(Locale.ROOT) + ".zip";
         }
@@ -69,8 +76,9 @@ record Catalog(int current, Map<Integer, Release> releases) {
         }
     }
 
-    record Plan(Jdk host, List<Jdk> targets) {}
+    record Plan(@NotNull Jdk host, @NotNull List<Jdk> targets) {}
 
+    @NotNull
     static Catalog load() throws IOException {
         var stream = Catalog.class.getResourceAsStream("/jdk-releases.json");
         if (stream == null) {
@@ -81,6 +89,7 @@ record Catalog(int current, Map<Integer, Release> releases) {
         }
     }
 
+    @NotNull
     Plan plan(@Nullable Integer version, @Nullable String os, @Nullable String arch) {
         int major = version == null ? current : version;
         var available = index(major);
@@ -106,6 +115,7 @@ record Catalog(int current, Map<Integer, Release> releases) {
         return new Plan(host, List.copyOf(targets));
     }
 
+    @NotNull
     private Map<String, Jdk> index(int major) {
         var release = releases.get(major);
         if (release == null) {
@@ -127,10 +137,12 @@ record Catalog(int current, Map<Integer, Release> releases) {
         return result;
     }
 
-    private static List<String> filter(@Nullable String value, List<String> defaults) {
+    @NotNull
+    private static List<String> filter(@Nullable String value, @NotNull List<String> defaults) {
         return value == null ? defaults : Arrays.stream(value.split(",", -1)).map(String::strip).toList();
     }
 
+    @NotNull
     private static String hostTarget() {
         String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
         if (os.startsWith(WINDOWS)) {

@@ -21,7 +21,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.zip.UnixStat;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
-import org.jspecify.annotations.NullMarked;
+import org.jkiss.code.NotNull;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -39,7 +39,6 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-@NullMarked
 final class RuntimeImage {
     private static final String MAC_HOME = "Contents/Home";
     private static final List<String> DESKTOP_MODULES = List.of(
@@ -54,7 +53,8 @@ final class RuntimeImage {
     private RuntimeImage() {
     }
 
-    static void link(Path jlink, Catalog.Jdk jdk, Path home, Path image) throws IOException, InterruptedException {
+    static void link(@NotNull Path jlink, @NotNull Catalog.Jdk jdk, @NotNull Path home, @NotNull Path image)
+        throws IOException, InterruptedException {
         var modules = new ArrayList<>(DESKTOP_MODULES);
         if ("openj9".equals(jdk.distribution().vm())) {
             modules.add("openj9.sharedclasses");
@@ -84,7 +84,7 @@ final class RuntimeImage {
         }
     }
 
-    static void clearDirectory(Path path) throws IOException {
+    static void clearDirectory(@NotNull Path path) throws IOException {
         if (Files.exists(path)) {
             try (var paths = Files.walk(path)) {
                 for (Path file : paths.sorted(Comparator.reverseOrder()).toList()) {
@@ -95,7 +95,7 @@ final class RuntimeImage {
         Files.createDirectories(path);
     }
 
-    static void extract(Path archive, Path root) throws IOException {
+    static void extract(@NotNull Path archive, @NotNull Path root) throws IOException {
         try (var input = new BufferedInputStream(Files.newInputStream(archive))) {
             if (archive.toString().endsWith(".zip")) {
                 try (var zip = new ZipInputStream(input)) {
@@ -113,7 +113,8 @@ final class RuntimeImage {
         }
     }
 
-    private static Path destination(Path root, String name) throws IOException {
+    @NotNull
+    private static Path destination(@NotNull Path root, @NotNull String name) throws IOException {
         int slash = name.indexOf('/');
         Path result = root.resolve(name.substring(slash + 1)).normalize();
         if (slash < 0 || !result.startsWith(root) || result.equals(root)) {
@@ -122,12 +123,12 @@ final class RuntimeImage {
         return result;
     }
 
-    private static void unpack(InputStream input, Path file) throws IOException {
+    private static void unpack(@NotNull InputStream input, @NotNull Path file) throws IOException {
         Files.createDirectories(file.getParent());
         Files.copy(input, file);
     }
 
-    private static void readTar(TarArchiveInputStream tar, Path root) throws IOException {
+    private static void readTar(@NotNull TarArchiveInputStream tar, @NotNull Path root) throws IOException {
         var links = new LinkedHashMap<Path, Path>();
         for (TarArchiveEntry entry; (entry = tar.getNextEntry()) != null;) {
             if (entry.isDirectory()) {
@@ -156,7 +157,8 @@ final class RuntimeImage {
         }
     }
 
-    static void stage(Catalog.Jdk jdk, Path unpacked, Path image, Path stage) throws IOException {
+    static void stage(@NotNull Catalog.Jdk jdk, @NotNull Path unpacked, @NotNull Path image, @NotNull Path stage)
+        throws IOException {
         clearDirectory(stage);
         Path home = jdk.mac() ? stage.resolve(MAC_HOME) : stage;
         if (jdk.mac()) {
@@ -177,12 +179,12 @@ final class RuntimeImage {
         }
     }
 
-    private static void copy(Path source, Path target) throws IOException {
+    private static void copy(@NotNull Path source, @NotNull Path target) throws IOException {
         Files.createDirectories(target.getParent());
         Files.copy(source, target);
     }
 
-    static void zip(Path stage, Path archive) throws IOException {
+    static void zip(@NotNull Path stage, @NotNull Path archive) throws IOException {
         Path partial = Files.createTempFile(archive.getParent(), "runtime-", ".part");
         try {
             try (var zip = new ZipArchiveOutputStream(partial); var paths = Files.walk(stage)) {

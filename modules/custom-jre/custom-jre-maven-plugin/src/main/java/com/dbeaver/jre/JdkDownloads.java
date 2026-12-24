@@ -17,7 +17,7 @@
 package com.dbeaver.jre;
 
 import org.apache.maven.plugin.logging.Log;
-import org.jspecify.annotations.NullMarked;
+import org.jkiss.code.NotNull;
 
 import javax.net.ssl.SSLHandshakeException;
 import java.io.IOException;
@@ -37,7 +37,6 @@ import java.util.HexFormat;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 
-@NullMarked
 final class JdkDownloads implements AutoCloseable {
     private static final int ATTEMPTS = 5;
     private final Path cache;
@@ -48,7 +47,7 @@ final class JdkDownloads implements AutoCloseable {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build();
 
-    JdkDownloads(Path cache, Semaphore network, Log log) {
+    JdkDownloads(@NotNull Path cache, @NotNull Semaphore network, @NotNull Log log) {
         this.cache = cache;
         this.network = network;
         this.log = log;
@@ -59,11 +58,12 @@ final class JdkDownloads implements AutoCloseable {
         client.close();
     }
 
-    Path path(Catalog.Artifact artifact) {
+    @NotNull
+    Path path(@NotNull Catalog.Artifact artifact) {
         return cache.resolve(Path.of(artifact.url().getPath()).getFileName());
     }
 
-    void fetch(Catalog.Artifact artifact) throws IOException, InterruptedException {
+    void fetch(@NotNull Catalog.Artifact artifact) throws IOException, InterruptedException {
         Path destination = path(artifact);
         if (Files.isRegularFile(destination)) {
             return;
@@ -78,7 +78,7 @@ final class JdkDownloads implements AutoCloseable {
         }
     }
 
-    private void download(HttpRequest request, Path partial) throws IOException, InterruptedException {
+    private void download(@NotNull HttpRequest request, @NotNull Path partial) throws IOException, InterruptedException {
         for (int attempt = 0; ; attempt++) {
             HttpResponse<Path> response;
             try {
@@ -106,7 +106,8 @@ final class JdkDownloads implements AutoCloseable {
         }
     }
 
-    private HttpResponse<Path> transfer(HttpRequest request, Path partial) throws IOException, InterruptedException {
+    @NotNull
+    private HttpResponse<Path> transfer(@NotNull HttpRequest request, @NotNull Path partial) throws IOException, InterruptedException {
         try (var _ = RuntimeBuilder.Permit.acquire(network)) {
             return client.send(request, info -> info.statusCode() == 200
                 ? HttpResponse.BodySubscribers.ofFile(partial)
@@ -114,7 +115,7 @@ final class JdkDownloads implements AutoCloseable {
         }
     }
 
-    private static long retryDelay(String value) {
+    private static long retryDelay(@NotNull String value) {
         try {
             return Duration.ofSeconds(Long.parseLong(value)).toMillis();
         } catch (NumberFormatException _) {
@@ -132,7 +133,7 @@ final class JdkDownloads implements AutoCloseable {
         Thread.sleep(Math.max(minimum, ThreadLocalRandom.current().nextLong(windowMillis)));
     }
 
-    static void retryLockedFile(RuntimeBuilder.Operation operation) throws IOException, InterruptedException {
+    static void retryLockedFile(@NotNull RuntimeBuilder.Operation operation) throws IOException, InterruptedException {
         for (int attempt = 0; ; attempt++) {
             try {
                 operation.run();
@@ -147,7 +148,8 @@ final class JdkDownloads implements AutoCloseable {
         }
     }
 
-    void verify(Catalog.Artifact artifact, Semaphore cpu, Semaphore disk) throws IOException, InterruptedException {
+    void verify(@NotNull Catalog.Artifact artifact, @NotNull Semaphore cpu, @NotNull Semaphore disk)
+        throws IOException, InterruptedException {
         Path file = path(artifact);
         for (int attempt = 0; ; attempt++) {
             MessageDigest digest = sha256();
@@ -175,6 +177,7 @@ final class JdkDownloads implements AutoCloseable {
         }
     }
 
+    @NotNull
     private static MessageDigest sha256() {
         try {
             return MessageDigest.getInstance("SHA-256");

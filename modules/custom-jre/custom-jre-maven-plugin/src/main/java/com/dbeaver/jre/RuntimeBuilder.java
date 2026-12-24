@@ -17,7 +17,7 @@
 package com.dbeaver.jre;
 
 import org.apache.maven.plugin.logging.Log;
-import org.jspecify.annotations.NullMarked;
+import org.jkiss.code.NotNull;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.*;
 
-@NullMarked
 final class RuntimeBuilder {
     record Limits(int downloads, int cpu, int io, int links) {
         Limits {
@@ -50,7 +49,7 @@ final class RuntimeBuilder {
     private final Semaphore disk;
     private final Semaphore links;
 
-    RuntimeBuilder(Path directory, Path output, Limits limits, Log log) {
+    RuntimeBuilder(@NotNull Path directory, @NotNull Path output, @NotNull Limits limits, @NotNull Log log) {
         this.directory = directory;
         this.output = output;
         this.log = log;
@@ -62,7 +61,8 @@ final class RuntimeBuilder {
 
     @FunctionalInterface
     interface Permit extends AutoCloseable {
-        static Permit acquire(Semaphore resource) throws InterruptedException {
+        @NotNull
+        static Permit acquire(@NotNull Semaphore resource) throws InterruptedException {
             resource.acquire();
             return resource::release;
         }
@@ -71,7 +71,7 @@ final class RuntimeBuilder {
         void close();
     }
 
-    void build(Catalog.Plan plan) throws IOException, InterruptedException, ExecutionException {
+    void build(@NotNull Catalog.Plan plan) throws IOException, InterruptedException, ExecutionException {
         var jobs = new LinkedHashMap<Catalog.Jdk, Job>();
         Job host = jobs.computeIfAbsent(plan.host(), Job::new);
         plan.targets().forEach(target -> jobs.computeIfAbsent(target, Job::new));
@@ -92,8 +92,12 @@ final class RuntimeBuilder {
         }
     }
 
-    private void runJobs(Catalog.Plan plan, Map<Catalog.Jdk, Job> jobs, Job host, JdkDownloads source)
-        throws InterruptedException, ExecutionException {
+    private void runJobs(
+        @NotNull Catalog.Plan plan,
+        @NotNull Map<Catalog.Jdk, Job> jobs,
+        @NotNull Job host,
+        @NotNull JdkDownloads source
+    ) throws InterruptedException, ExecutionException {
         var ready = new CountDownLatch(1);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var completed = new ExecutorCompletionService<Void>(executor);
@@ -136,7 +140,7 @@ final class RuntimeBuilder {
         private long elapsed;
         private String status = "pending";
 
-        Job(Catalog.Jdk jdk) {
+        Job(@NotNull Catalog.Jdk jdk) {
             this.jdk = jdk;
             root = directory.resolve("runtime-work").resolve(jdk.major() + "-" + jdk.target());
             unpacked = root.resolve("jdk");
@@ -144,11 +148,12 @@ final class RuntimeBuilder {
             archive = root.resolve(jdk.archiveName());
         }
 
+        @NotNull
         String summary() {
             return jdk.target() + ": " + timings + " total=" + elapsed + " " + status;
         }
 
-        void step(String name, Operation operation) throws IOException, InterruptedException {
+        void step(@NotNull String name, @NotNull Operation operation) throws IOException, InterruptedException {
             status = "interrupted at " + name;
             long before = System.nanoTime();
             try {
@@ -160,13 +165,13 @@ final class RuntimeBuilder {
             }
         }
 
-        void download(JdkDownloads source) throws IOException, InterruptedException {
+        void download(@NotNull JdkDownloads source) throws IOException, InterruptedException {
             start = System.nanoTime();
             log.info(jdk.target() + ": " + jdk.distribution().vendor() + " " + jdk.distribution().distributionVersion());
             step("download", () -> source.fetch(jdk.artifact()));
         }
 
-        void prepare(JdkDownloads source) throws IOException, InterruptedException {
+        void prepare(@NotNull JdkDownloads source) throws IOException, InterruptedException {
             step("verify", () -> source.verify(jdk.artifact(), cpu, disk));
             step("extract", () -> JdkDownloads.retryLockedFile(() -> {
                 try (var _ = Permit.acquire(disk)) {
@@ -180,7 +185,7 @@ final class RuntimeBuilder {
             status = "toolchain ready";
         }
 
-        void assemble(Path jlink) throws IOException, InterruptedException {
+        void assemble(@NotNull Path jlink) throws IOException, InterruptedException {
             Path image = root.resolve("image");
             Path stage = root.resolve("stage");
             step("link", () -> {
