@@ -20,6 +20,8 @@ import org.jkiss.code.NotNull;
 import org.jkiss.utils.CommonUtils;
 import org.jkiss.utils.StandardConstants;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +31,7 @@ public class ProcessNameUtils {
     private static final String OS_WINDOWS = "win";
     private static final String OS_LINUX = "linux";
     private static final String OS_MAC = "mac";
+    private static final String LINUX_BASH = "/bin/bash";
 
     private ProcessNameUtils() {
     }
@@ -39,7 +42,11 @@ public class ProcessNameUtils {
             return command;
         }
 
-        String shell = isLinux() ? "/bin/bash" : "/bin/sh";
+        String shell = "/bin/sh";
+        if (isLinux()) {
+            // NixOS provides Bash on PATH rather than in /bin.
+            shell = Files.isExecutable(Path.of(LINUX_BASH)) ? LINUX_BASH : "bash";
+        }
         List<String> shellCommand = new ArrayList<>();
         shellCommand.add(shell);
         shellCommand.add("-c");
