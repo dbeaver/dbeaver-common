@@ -44,11 +44,26 @@
     </repositories>
 
     <modules>
-        <module>root</module>
         <module>modules</module>
     </modules>
 
     <profiles>
+        <!-- Keep the runtime toolchain out of ordinary builds and the Central publication reactor. -->
+        <profile>
+            <id>custom-jre</id>
+            <activation>
+                <property>
+                    <name>customJre.build</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <modules>
+                <!-- Resolve the plugin's parent from the reactor without a prior install. -->
+                <module>root</module>
+                <module>modules/com.dbeaver.custom-jre.maven-plugin</module>
+                <module>modules/com.dbeaver.custom-jre.builder</module>
+            </modules>
+        </profile>
         <profile>
             <!-- Opt-in configuration for standalone shaded distributions. -->
             <id>full-jar</id>

@@ -22,7 +22,6 @@
         <module>com.dbeaver.rest.client</module>
         <module>com.dbeaver.servlet.api</module>
         <module>com.dbeaver.spring.utils</module>
-        <module>custom-jre</module>
     </modules>
 
     <build>

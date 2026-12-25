@@ -3,16 +3,21 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.dbeaver.common</groupId>
-        <artifactId>custom-jre</artifactId>
+        <artifactId>root</artifactId>
         <version>2.10.0-SNAPSHOT</version>
+        <relativePath>../../root/pom.xml</relativePath>
     </parent>
-    <artifactId>custom-jre-builder</artifactId>
+    <artifactId>com.dbeaver.custom-jre.builder</artifactId>
     <packaging>pom</packaging>
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <skipPublishing>true</skipPublishing>
+    </properties>
     <build>
         <plugins>
             <plugin>
                 <groupId>com.dbeaver.common</groupId>
-                <artifactId>custom-jre-maven-plugin</artifactId>
+                <artifactId>com.dbeaver.custom-jre.maven-plugin</artifactId>
                 <version>${project.version}</version>
                 <executions>
                     <execution>
