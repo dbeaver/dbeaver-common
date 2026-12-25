@@ -40,6 +40,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 final class RuntimeImage {
+    private static final String DISABLED_ALGS_PROP = "jdk.tls.disabledAlgorithms";
     private static final String MAC_HOME = "Contents/Home";
     private static final List<String> DESKTOP_MODULES = List.of(
         "java.compiler", "java.desktop", "java.logging", "java.management", "java.management.rmi",
@@ -172,10 +173,60 @@ final class RuntimeImage {
             for (Path file : paths.filter(Files::isRegularFile).toList()) {
                 Path relative = image.relativize(file);
                 String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-                // Restore Authenticode signatures only for binaries selected by jlink.
-                boolean restore = jdk.windows() && (name.endsWith(".exe") || name.endsWith(".dll"));
-                copy(restore ? unpacked.resolve(relative) : file, home.resolve(relative));
+                Path target = home.resolve(relative);
+                if (name.equals("java.security")) {
+                    copyJavaSecurityFile(file, target);
+                } else {
+                    // Restore Authenticode signatures only for binaries selected by jlink.
+                    boolean restore = jdk.windows() && (name.endsWith(".exe") || name.endsWith(".dll"));
+                    copy(restore ? unpacked.resolve(relative) : file, target);
+                }
             }
+        }
+    }
+
+    // https://github.com/dbeaver/dbeaver/issues/12668 is the first known issue that mentions enabling TLS 1 and 1.1.
+    // We also at some point seemed to started removing `ChaCha20-Poly1305 KeyUpdate 2^37` from `jdk.tls.keyLimits`,
+    // a ticket for which I cannot find and what generally makes 0 sense to me. Let's avoid doing it here and see who comes out screaming.
+    private static void copyJavaSecurityFile(Path source, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        try (
+            var reader = Files.newBufferedReader(source);
+            var writer = Files.newBufferedWriter(target)
+        ) {
+            String line;
+            // Copy everything preceding the desired range.
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith(DISABLED_ALGS_PROP)) {
+                    break;
+                }
+                writer.write(line);
+                writer.newLine();
+            }
+            if (line == null) {
+                return;
+            }
+            // Catch the range and process it
+            var range = new StringBuilder();
+            range.append(line).append('\n');
+            while ((line = reader.readLine()) != null) {
+                range.append(line).append('\n');
+                if (line.isBlank()) {
+                    break;
+                }
+            }
+            var props = new Properties();
+            props.load(new StringReader(range.toString()));
+            var propValue = Arrays.stream(props.getProperty(DISABLED_ALGS_PROP)
+                .split(","))
+                .map(String::strip)
+                .filter(it -> !it.equals("TLSv1") && !it.equals("TLSv1.1"))
+                .collect(Collectors.joining(", "));
+            writer.write(DISABLED_ALGS_PROP + "=" + propValue);
+            writer.newLine();
+            writer.newLine();
+            // Write the rest of the file
+            reader.transferTo(writer);
         }
     }
 
