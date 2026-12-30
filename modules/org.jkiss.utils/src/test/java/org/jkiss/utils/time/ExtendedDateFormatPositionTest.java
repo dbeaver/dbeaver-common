@@ -72,6 +72,10 @@ public class ExtendedDateFormatPositionTest {
         "HH:mm:ss.SSS SSS             | 2022-12-16T09:09:09.080Z | 09:09:09.080 080",
         // Brackets without a fraction
         "[X]HH:mm:ss.SSS              | 2022-12-16T09:09:09.080Z | 09:09:09.080",
+        "[X]HH:mm:ss.SSSSSSSSS        | 2022-12-16T09:09:09.080Z | 09:09:09.080000000",
+        "[X]HH:mm:ss[.ffffff]         | 2022-12-16T09:09:09.080Z | 09:09:09.080000",
+        "HH'h'[X]'m'ss.SSSSSS         | 2022-12-16T09:09:09.080Z | 09hm09.080000",
+        "[X]HH:mm:ss [X] .SSSSSS      | 2022-12-16T09:09:09.080Z | 09:09:09 [Z] .080000",
         // Bracket that is not closed
         "yyyy-MM-dd HH:mm:ss [SSS     | 2022-12-16T09:09:09.080Z | 2022-12-16 09:09:09 [080",
         // Nothing before the fraction

@@ -48,47 +48,27 @@ public class ExtendedDateFormat extends SimpleDateFormat {
     public ExtendedDateFormat(@NotNull String pattern, @NotNull Locale locale) {
         super(stripNanos(pattern), locale);
 
-        for (int i = 0; i < pattern.length(); i++) {
-            char c = pattern.charAt(i);
-            if (c == '\'') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == '\'') {
-                        i = k;
-                        break;
-                    }
+        String nanoPattern = removeEmptyBrackets(pattern);
+        int start = findNanos(nanoPattern);
+        if (start < 0) {
+            return;
+        }
+        int end = getBlockEnd(nanoPattern, start);
+        nanoStart = getJoinIndex(nanoPattern, start, end);
+        nanoOptional = nanoPattern.charAt(start) == '[';
+        if (!nanoOptional) {
+            nanoLength = end - start;
+            return;
+        }
+        for (int k = start + 1; k < end - 1; k++) {
+            if (isNanoLetter(nanoPattern.charAt(k))) {
+                nanoLength++;
+                if (nanoPrefix == null) {
+                    nanoPrefix = nanoPattern.substring(start + 1, k);
                 }
-            } else if (c == '[') {
-                int end = pattern.indexOf(']', i);
-                if (end < 0) {
-                    // Not an optional fraction, stripNanos keeps this bracket
-                    continue;
-                }
-                nanoStart = getJoinIndex(pattern, i, end + 1);
-                nanoOptional = true;
-                for (int k = i + 1; k < end; k++) {
-                    if (pattern.charAt(k) == 'f' || pattern.charAt(k) == 'S') {
-                        nanoLength++;
-                        if (nanoPrefix == null) {
-                            nanoPrefix = pattern.substring(i + 1, k);
-                        }
-                    }
-                }
-                if (nanoPrefix != null) {
-                    nanoPostfix = pattern.substring(i + 1 + nanoPrefix.length() + nanoLength, end);
-                }
-                // The rest is a regular pattern, the same as in stripNanos
-                return;
-            } else if (c == 'f' || c == 'S') {
-                for (int k = i; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
-                        break;
-                    }
-                    nanoLength++;
-                }
-                nanoStart = getJoinIndex(pattern, i, i + nanoLength);
-                return;
             }
         }
+        nanoPostfix = nanoPattern.substring(start + 1 + nanoPrefix.length() + nanoLength, end - 1);
     }
 
     @Override
@@ -203,31 +183,79 @@ public class ExtendedDateFormat extends SimpleDateFormat {
 
     @NotNull
     private static String stripNanos(@NotNull String pattern) {
-        for (int i = 0; i < pattern.length(); i++) {
+        String nanoPattern = removeEmptyBrackets(pattern);
+        int start = findNanos(nanoPattern);
+        return start < 0 ? nanoPattern : removeNanos(nanoPattern, start, getBlockEnd(nanoPattern, start));
+    }
+
+    /**
+     * Removes the first brackets if they come before the fraction and don't contain it.
+     */
+    @NotNull
+    private static String removeEmptyBrackets(@NotNull String pattern) {
+        int start = findBlock(pattern, 0);
+        if (start < 0) {
+            return pattern;
+        }
+        int end = getBlockEnd(pattern, start);
+        return hasNanoLetter(pattern, start, end) ? pattern : removeNanos(pattern, start, end);
+    }
+
+    /**
+     * Returns the index of the fraction, or of the brackets that contain it, or -1.
+     */
+    private static int findNanos(@NotNull String pattern) {
+        int start = findBlock(pattern, 0);
+        while (start >= 0) {
+            int end = getBlockEnd(pattern, start);
+            if (hasNanoLetter(pattern, start, end)) {
+                return start;
+            }
+            start = findBlock(pattern, end);
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the index of the next fraction letter or closed brackets outside quoted text, or -1.
+     */
+    private static int findBlock(@NotNull String pattern, int from) {
+        for (int i = from; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
             if (c == '\'') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == '\'') {
-                        i = k;
-                        break;
-                    }
+                int quoteEnd = pattern.indexOf('\'', i + 1);
+                if (quoteEnd > 0) {
+                    i = quoteEnd;
                 }
-            } else if (c == '[') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == ']') {
-                        return removeNanos(pattern, i, k + 1);
-                    }
-                }
-            } else if (c == 'f' || c == 'S') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
-                        return removeNanos(pattern, i, k);
-                    }
-                }
-                return pattern.substring(0, i);
+            } else if (isNanoLetter(c) || c == '[' && pattern.indexOf(']', i) > 0) {
+                return i;
             }
         }
-        return pattern;
+        return -1;
+    }
+
+    private static int getBlockEnd(@NotNull String pattern, int start) {
+        if (pattern.charAt(start) == '[') {
+            return pattern.indexOf(']', start) + 1;
+        }
+        int end = start;
+        while (end < pattern.length() && isNanoLetter(pattern.charAt(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean hasNanoLetter(@NotNull String pattern, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (isNanoLetter(pattern.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNanoLetter(char c) {
+        return c == 'f' || c == 'S';
     }
 
     @NotNull
