@@ -32,8 +32,12 @@ public class ExtendedDateFormat extends SimpleDateFormat {
 
     private static final String NINE_ZEROES = "000000000";
     private static final int MAX_NANO_LENGTH = 8;
+    // Unicode noncharacter, so it cannot be a part of the formatted date
+    private static final char NANO_MARKER = '\uFFFF';
 
-    private int nanoStart = -1, nanoLength;
+    // Index of the fraction in the pattern without the fraction
+    private int nanoStart = -1;
+    private int nanoLength;
     private boolean nanoOptional;
     private String nanoPrefix, nanoPostfix;
 
@@ -44,56 +48,52 @@ public class ExtendedDateFormat extends SimpleDateFormat {
     public ExtendedDateFormat(@NotNull String pattern, @NotNull Locale locale) {
         super(stripNanos(pattern), locale);
 
-        int quoteCount = 0;
         for (int i = 0; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
             if (c == '\'') {
-                quoteCount++;
                 for (int k = i + 1; k < pattern.length(); k++) {
                     if (pattern.charAt(k) == '\'') {
-                        if (k != i + 1) {
-                            quoteCount++;
-                        }
                         i = k;
                         break;
                     }
                 }
             } else if (c == '[') {
-                nanoStart = i;
+                int end = pattern.indexOf(']', i);
+                if (end < 0) {
+                    // Not an optional fraction, stripNanos keeps this bracket
+                    continue;
+                }
+                nanoStart = getJoinIndex(pattern, i, end + 1);
                 nanoOptional = true;
-                for (int k = i + 1; k < pattern.length(); k++) {
+                for (int k = i + 1; k < end; k++) {
                     if (pattern.charAt(k) == 'f' || pattern.charAt(k) == 'S') {
                         nanoLength++;
                         if (nanoPrefix == null) {
                             nanoPrefix = pattern.substring(i + 1, k);
                         }
                     }
-                    if (pattern.charAt(k) == ']') {
-                        if (nanoPrefix == null){
-                            break;
-                        }
-                        nanoPostfix = pattern.substring(i + 1 + nanoPrefix.length() + nanoLength, k);
-                        i = k + 1;
-                        break;
-                    }
                 }
+                if (nanoPrefix != null) {
+                    nanoPostfix = pattern.substring(i + 1 + nanoPrefix.length() + nanoLength, end);
+                }
+                // The rest is a regular pattern, the same as in stripNanos
+                return;
             } else if (c == 'f' || c == 'S') {
-                nanoStart = i - quoteCount;
-                nanoOptional = false;
-                for (int k = i + 1; k < pattern.length(); k++) {
+                for (int k = i; k < pattern.length(); k++) {
                     if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
                         break;
                     }
                     nanoLength++;
                 }
-                nanoLength++;
-                i = i + nanoLength;
+                nanoStart = getJoinIndex(pattern, i, i + nanoLength);
+                return;
             }
         }
     }
 
     @Override
     public StringBuffer format(@NotNull Date date, @NotNull StringBuffer toAppendTo, @NotNull FieldPosition pos) {
+        int dateStart = toAppendTo.length();
         StringBuffer result = super.format(date, toAppendTo, pos);
         if (nanoStart >= 0) {
             long nanos;
@@ -134,10 +134,28 @@ public class ExtendedDateFormat extends SimpleDateFormat {
                 if (nanoPostfix != null) {
                     nanosRes.append(nanoPostfix);
                 }
-                result.insert(nanoStart, nanosRes);
+                insertNanos(result, dateStart, date, nanosRes);
             }
         }
         return result;
+    }
+
+    /**
+     * Adds the fraction to the date printed at {@code dateStart}. The index of the fraction in the pattern can't be used
+     * as its index in the text, because a printed field can be longer or shorter than its pattern letters.
+     */
+    private void insertNanos(@NotNull StringBuffer result, int dateStart, @NotNull Date date, @NotNull CharSequence nanos) {
+        String pattern = toPattern();
+        if (nanoStart >= pattern.length()) {
+            result.append(nanos);
+            return;
+        }
+        // The clone has the same calendar, time zone and symbols
+        ExtendedDateFormat markedFormat = (ExtendedDateFormat) clone();
+        markedFormat.nanoStart = -1;
+        markedFormat.applyPattern(pattern.substring(0, nanoStart) + NANO_MARKER + pattern.substring(nanoStart));
+        String text = markedFormat.format(date).replace(String.valueOf(NANO_MARKER), nanos);
+        result.replace(dateStart, result.length(), text);
     }
 
     @Override
@@ -193,18 +211,42 @@ public class ExtendedDateFormat extends SimpleDateFormat {
             } else if (c == '[') {
                 for (int k = i + 1; k < pattern.length(); k++) {
                     if (pattern.charAt(k) == ']') {
-                        return pattern.substring(0, i) + pattern.substring(k + 1);
+                        return removeNanos(pattern, i, k + 1);
                     }
                 }
             } else if (c == 'f' || c == 'S') {
                 for (int k = i + 1; k < pattern.length(); k++) {
                     if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
-                        return pattern.substring(0, i) + pattern.substring(k);
+                        return removeNanos(pattern, i, k);
                     }
                 }
                 return pattern.substring(0, i);
             }
         }
         return pattern;
+    }
+
+    @NotNull
+    private static String removeNanos(@NotNull String pattern, int start, int end) {
+        int joinIndex = getJoinIndex(pattern, start, end);
+        return pattern.substring(0, joinIndex) + pattern.substring(end + start - joinIndex);
+    }
+
+    /**
+     * Returns the index at which the parts of the pattern before {@code start} and from {@code end} are joined.
+     * It is {@code start}, or one less when quoted text ends before the fraction and other quoted text starts after it.
+     * Both of these quotes are left out then, because two quotes in a row are an escaped quote.
+     */
+    private static int getJoinIndex(@NotNull String pattern, int start, int end) {
+        int quotesBefore = 0;
+        while (quotesBefore < start && pattern.charAt(start - quotesBefore - 1) == '\'') {
+            quotesBefore++;
+        }
+        int quotesAfter = 0;
+        while (end + quotesAfter < pattern.length() && pattern.charAt(end + quotesAfter) == '\'') {
+            quotesAfter++;
+        }
+        // An even number of quotes is only escaped quotes
+        return quotesBefore % 2 == 1 && quotesAfter % 2 == 1 ? start - 1 : start;
     }
 }
