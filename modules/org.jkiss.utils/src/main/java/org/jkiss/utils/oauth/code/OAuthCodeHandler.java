@@ -172,6 +172,10 @@ public class OAuthCodeHandler implements IOAuthHandler {
         if (canceled.getAsBoolean()) {
             throw new InterruptedException("OAuth authorization was canceled");
         }
+        var browser = OAuthBrowserSession.current();
+        if (browser != null) {
+            return browser.authorize(this, exchanger);
+        }
         resolvedRedirectUri = null;
         if (state == null || generatedState) {
             state = OAuthUtils.generateRandomUrlSafeValue(32);
@@ -350,6 +354,24 @@ public class OAuthCodeHandler implements IOAuthHandler {
             builder.withState(state);
         }
         return builder.build();
+    }
+
+    @NotNull
+    final String externalAuthorizationUrl(@NotNull String callback, @NotNull String newState, @NotNull String challenge)
+        throws IOException {
+        String previousUri = resolvedRedirectUri;
+        String previousState = state;
+        String previousChallenge = codeChallenge;
+        try {
+            resolvedRedirectUri = callback;
+            state = newState;
+            codeChallenge = challenge;
+            return buildAuthUrl();
+        } finally {
+            resolvedRedirectUri = previousUri;
+            state = previousState;
+            codeChallenge = previousChallenge;
+        }
     }
 
     @NotNull
