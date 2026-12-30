@@ -32,7 +32,7 @@ public class ExtendedDateFormat extends SimpleDateFormat {
 
     private static final String NINE_ZEROES = "000000000";
     private static final int MAX_NANO_LENGTH = 8;
-    // Unicode noncharacter, so it cannot be a part of the formatted date
+    // Unicode noncharacter, which text normally does not contain
     private static final char NANO_MARKER = '\uFFFF';
 
     // Index of the fraction in the pattern without the fraction
@@ -150,11 +150,15 @@ public class ExtendedDateFormat extends SimpleDateFormat {
             result.append(nanos);
             return;
         }
+        char marker = NANO_MARKER;
+        while (pattern.indexOf(marker) >= 0) {
+            marker--;
+        }
         // The clone has the same calendar, time zone and symbols
         ExtendedDateFormat markedFormat = (ExtendedDateFormat) clone();
         markedFormat.nanoStart = -1;
-        markedFormat.applyPattern(pattern.substring(0, nanoStart) + NANO_MARKER + pattern.substring(nanoStart));
-        String text = markedFormat.format(date).replace(String.valueOf(NANO_MARKER), nanos);
+        markedFormat.applyPattern(pattern.substring(0, nanoStart) + marker + pattern.substring(nanoStart));
+        String text = markedFormat.format(date).replace(String.valueOf(marker), nanos);
         result.replace(dateStart, result.length(), text);
     }
 

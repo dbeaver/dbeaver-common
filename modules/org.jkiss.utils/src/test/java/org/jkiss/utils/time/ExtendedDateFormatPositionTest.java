@@ -108,6 +108,14 @@ public class ExtendedDateFormatPositionTest {
     }
 
     @Test
+    public void testMarkerCharacterInPattern() {
+        Timestamp timestamp = Timestamp.from(Instant.parse("2022-12-16T09:09:09.080Z"));
+
+        assertEquals("9:09:09.080 \uFFFF AM", createFormat("H:mm:ss.SSS \uFFFF a", "UTC").format(timestamp));
+        assertEquals("\uFFFF 9:09:09.080 AM", createFormat("'\uFFFF' H:mm:ss.SSS a", "UTC").format(timestamp));
+    }
+
+    @Test
     public void testMonthOnlyBeforeFraction() {
         // In Finnish a month has another form when it is the only field of a pattern
         Locale locale = Locale.forLanguageTag("fi-FI");
