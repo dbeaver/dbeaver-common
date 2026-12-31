@@ -32,8 +32,12 @@ public class ExtendedDateFormat extends SimpleDateFormat {
 
     private static final String NINE_ZEROES = "000000000";
     private static final int MAX_NANO_LENGTH = 8;
+    // Unicode noncharacter, which text normally does not contain
+    private static final char NANO_MARKER = '\uFFFF';
 
-    private int nanoStart = -1, nanoLength;
+    // Index of the fraction in the pattern without the fraction
+    private int nanoStart = -1;
+    private int nanoLength;
     private boolean nanoOptional;
     private String nanoPrefix, nanoPostfix;
 
@@ -44,56 +48,32 @@ public class ExtendedDateFormat extends SimpleDateFormat {
     public ExtendedDateFormat(@NotNull String pattern, @NotNull Locale locale) {
         super(stripNanos(pattern), locale);
 
-        int quoteCount = 0;
-        for (int i = 0; i < pattern.length(); i++) {
-            char c = pattern.charAt(i);
-            if (c == '\'') {
-                quoteCount++;
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == '\'') {
-                        if (k != i + 1) {
-                            quoteCount++;
-                        }
-                        i = k;
-                        break;
-                    }
-                }
-            } else if (c == '[') {
-                nanoStart = i;
-                nanoOptional = true;
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == 'f' || pattern.charAt(k) == 'S') {
-                        nanoLength++;
-                        if (nanoPrefix == null) {
-                            nanoPrefix = pattern.substring(i + 1, k);
-                        }
-                    }
-                    if (pattern.charAt(k) == ']') {
-                        if (nanoPrefix == null){
-                            break;
-                        }
-                        nanoPostfix = pattern.substring(i + 1 + nanoPrefix.length() + nanoLength, k);
-                        i = k + 1;
-                        break;
-                    }
-                }
-            } else if (c == 'f' || c == 'S') {
-                nanoStart = i - quoteCount;
-                nanoOptional = false;
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
-                        break;
-                    }
-                    nanoLength++;
-                }
+        String nanoPattern = removeEmptyBrackets(pattern);
+        int start = findNanos(nanoPattern);
+        if (start < 0) {
+            return;
+        }
+        int end = getBlockEnd(nanoPattern, start);
+        nanoStart = getJoinIndex(nanoPattern, start, end);
+        nanoOptional = nanoPattern.charAt(start) == '[';
+        if (!nanoOptional) {
+            nanoLength = end - start;
+            return;
+        }
+        for (int k = start + 1; k < end - 1; k++) {
+            if (isNanoLetter(nanoPattern.charAt(k))) {
                 nanoLength++;
-                i = i + nanoLength;
+                if (nanoPrefix == null) {
+                    nanoPrefix = nanoPattern.substring(start + 1, k);
+                }
             }
         }
+        nanoPostfix = nanoPattern.substring(start + 1 + nanoPrefix.length() + nanoLength, end - 1);
     }
 
     @Override
     public StringBuffer format(@NotNull Date date, @NotNull StringBuffer toAppendTo, @NotNull FieldPosition pos) {
+        int dateStart = toAppendTo.length();
         StringBuffer result = super.format(date, toAppendTo, pos);
         if (nanoStart >= 0) {
             long nanos;
@@ -134,10 +114,32 @@ public class ExtendedDateFormat extends SimpleDateFormat {
                 if (nanoPostfix != null) {
                     nanosRes.append(nanoPostfix);
                 }
-                result.insert(nanoStart, nanosRes);
+                insertNanos(result, dateStart, date, nanosRes);
             }
         }
         return result;
+    }
+
+    /**
+     * Adds the fraction to the date printed at {@code dateStart}. The index of the fraction in the pattern can't be used
+     * as its index in the text, because a printed field can be longer or shorter than its pattern letters.
+     */
+    private void insertNanos(@NotNull StringBuffer result, int dateStart, @NotNull Date date, @NotNull CharSequence nanos) {
+        String pattern = toPattern();
+        if (nanoStart >= pattern.length()) {
+            result.append(nanos);
+            return;
+        }
+        char marker = NANO_MARKER;
+        while (pattern.indexOf(marker) >= 0) {
+            marker--;
+        }
+        // The clone has the same calendar, time zone and symbols
+        ExtendedDateFormat markedFormat = (ExtendedDateFormat) clone();
+        markedFormat.nanoStart = -1;
+        markedFormat.applyPattern(pattern.substring(0, nanoStart) + marker + pattern.substring(nanoStart));
+        String text = markedFormat.format(date).replace(String.valueOf(marker), nanos);
+        result.replace(dateStart, result.length(), text);
     }
 
     @Override
@@ -181,30 +183,102 @@ public class ExtendedDateFormat extends SimpleDateFormat {
 
     @NotNull
     private static String stripNanos(@NotNull String pattern) {
-        for (int i = 0; i < pattern.length(); i++) {
+        String nanoPattern = removeEmptyBrackets(pattern);
+        int start = findNanos(nanoPattern);
+        return start < 0 ? nanoPattern : removeNanos(nanoPattern, start, getBlockEnd(nanoPattern, start));
+    }
+
+    /**
+     * Removes the first brackets if they come before the fraction and don't contain it.
+     */
+    @NotNull
+    private static String removeEmptyBrackets(@NotNull String pattern) {
+        int start = findBlock(pattern, 0);
+        if (start < 0) {
+            return pattern;
+        }
+        int end = getBlockEnd(pattern, start);
+        return hasNanoLetter(pattern, start, end) ? pattern : removeNanos(pattern, start, end);
+    }
+
+    /**
+     * Returns the index of the fraction, or of the brackets that contain it, or -1.
+     */
+    private static int findNanos(@NotNull String pattern) {
+        int start = findBlock(pattern, 0);
+        while (start >= 0) {
+            int end = getBlockEnd(pattern, start);
+            if (hasNanoLetter(pattern, start, end)) {
+                return start;
+            }
+            start = findBlock(pattern, end);
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the index of the next fraction letter or closed brackets outside quoted text, or -1.
+     */
+    private static int findBlock(@NotNull String pattern, int from) {
+        for (int i = from; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
             if (c == '\'') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == '\'') {
-                        i = k;
-                        break;
-                    }
+                int quoteEnd = pattern.indexOf('\'', i + 1);
+                if (quoteEnd > 0) {
+                    i = quoteEnd;
                 }
-            } else if (c == '[') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) == ']') {
-                        return pattern.substring(0, i) + pattern.substring(k + 1);
-                    }
-                }
-            } else if (c == 'f' || c == 'S') {
-                for (int k = i + 1; k < pattern.length(); k++) {
-                    if (pattern.charAt(k) != 'f' && pattern.charAt(k) != 'S') {
-                        return pattern.substring(0, i) + pattern.substring(k);
-                    }
-                }
-                return pattern.substring(0, i);
+            } else if (isNanoLetter(c) || c == '[' && pattern.indexOf(']', i) > 0) {
+                return i;
             }
         }
-        return pattern;
+        return -1;
+    }
+
+    private static int getBlockEnd(@NotNull String pattern, int start) {
+        if (pattern.charAt(start) == '[') {
+            return pattern.indexOf(']', start) + 1;
+        }
+        int end = start;
+        while (end < pattern.length() && isNanoLetter(pattern.charAt(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean hasNanoLetter(@NotNull String pattern, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (isNanoLetter(pattern.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNanoLetter(char c) {
+        return c == 'f' || c == 'S';
+    }
+
+    @NotNull
+    private static String removeNanos(@NotNull String pattern, int start, int end) {
+        int joinIndex = getJoinIndex(pattern, start, end);
+        return pattern.substring(0, joinIndex) + pattern.substring(end + start - joinIndex);
+    }
+
+    /**
+     * Returns the index at which the parts of the pattern before {@code start} and from {@code end} are joined.
+     * It is {@code start}, or one less when quoted text ends before the fraction and other quoted text starts after it.
+     * Both of these quotes are left out then, because two quotes in a row are an escaped quote.
+     */
+    private static int getJoinIndex(@NotNull String pattern, int start, int end) {
+        int quotesBefore = 0;
+        while (quotesBefore < start && pattern.charAt(start - quotesBefore - 1) == '\'') {
+            quotesBefore++;
+        }
+        int quotesAfter = 0;
+        while (end + quotesAfter < pattern.length() && pattern.charAt(end + quotesAfter) == '\'') {
+            quotesAfter++;
+        }
+        // An even number of quotes is only escaped quotes
+        return quotesBefore % 2 == 1 && quotesAfter % 2 == 1 ? start - 1 : start;
     }
 }
